@@ -1,0 +1,10 @@
+# SigNoz Foundry casting file for TraceTwin
+# Deploy: foundryctl cast -f casting.yaml
+# Docs: https://signoz.io/docs/install/docker/
+apiVersion: v1alpha1
+metadata:
+  name: tracetwin-signoz
+spec:
+  deployment:
+    mode: docker
+    flavor: compose

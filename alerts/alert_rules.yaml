@@ -1,0 +1,81 @@
+# TraceTwin SigNoz Alert Rules
+# Import via SigNoz UI → Alerts → New Alert Rule
+# Docs: https://signoz.io/docs/alerts-management/
+
+alerts:
+  - name: "TraceTwin — High Agent Cost"
+    description: "Alert when estimated LLM cost per minute exceeds threshold"
+    severity: warning
+    rule_type: metric
+    query: |
+      sum(rate(tracetwin_cost_estimated_usd_total[5m])) > 0.05
+    evaluation_window: 5m
+    labels:
+      team: tracetwin
+      category: cost
+    annotations:
+      summary: "Agent LLM cost is elevated"
+      description: "Estimated cost rate exceeds $0.05/min. Check for runaway agent loops or expensive model usage."
+
+  - name: "TraceTwin — High LLM Latency"
+    description: "Alert when p95 LLM latency exceeds 5 seconds"
+    severity: warning
+    rule_type: metric
+    query: |
+      histogram_quantile(0.95, rate(tracetwin_llm_latency_bucket[5m])) > 5000
+    evaluation_window: 5m
+    labels:
+      team: tracetwin
+      category: latency
+    annotations:
+      summary: "LLM calls are slow (p95 > 5s)"
+
+  - name: "TraceTwin — Agent Error Rate"
+    description: "Alert when agent error rate exceeds 10%"
+    severity: critical
+    rule_type: metric
+    query: |
+      sum(rate(tracetwin_agent_errors_total[5m]))
+      /
+      sum(rate(tracetwin_agent_runs_total[5m])) > 0.1
+    evaluation_window: 5m
+    labels:
+      team: tracetwin
+      category: errors
+    annotations:
+      summary: "Agent error rate above 10%"
+
+  - name: "TraceTwin — Tool Failure Spike"
+    description: "Alert on elevated tool execution failures"
+    severity: warning
+    rule_type: metric
+    query: |
+      sum(rate(tracetwin_tool_failures_total[5m])) > 0.5
+    evaluation_window: 5m
+    labels:
+      team: tracetwin
+      category: tools
+
+  - name: "TraceTwin — High Context Window Usage"
+    description: "Alert when context window usage approaches limits"
+    severity: info
+    rule_type: trace
+    query: |
+      tracetwin.context.window.used_pct > 80
+    evaluation_window: 10m
+    labels:
+      team: tracetwin
+      category: efficiency
+    annotations:
+      summary: "Context window usage above 80% — risk of truncation"
+
+  - name: "TraceTwin — Token Usage Anomaly"
+    description: "Detect unusual token consumption patterns"
+    severity: warning
+    rule_type: metric
+    query: |
+      sum(rate(tracetwin_tokens_input_total[5m])) > 10000
+    evaluation_window: 5m
+    labels:
+      team: tracetwin
+      category: anomaly

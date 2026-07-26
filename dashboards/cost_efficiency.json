@@ -1,0 +1,73 @@
+{
+  "title": "TraceTwin — Cost & Efficiency",
+  "description": "Token usage, cost trends, and context window efficiency for AI agent runs",
+  "tags": ["tracetwin", "cost", "tokens", "efficiency"],
+  "layout": [
+    {
+      "panel_id": 1,
+      "title": "Cost Over Time by Model",
+      "type": "graph",
+      "query": {
+        "dataSource": "metrics",
+        "metricName": "tracetwin.cost.estimated_usd",
+        "aggregation": "rate",
+        "groupBy": ["model"]
+      }
+    },
+    {
+      "panel_id": 2,
+      "title": "Token Input vs Output",
+      "type": "graph",
+      "query": {
+        "dataSource": "metrics",
+        "metrics": [
+          "tracetwin.tokens.input",
+          "tracetwin.tokens.output"
+        ],
+        "groupBy": ["run_version"]
+      }
+    },
+    {
+      "panel_id": 3,
+      "title": "LLM Latency p95 by Step",
+      "type": "graph",
+      "query": {
+        "dataSource": "metrics",
+        "metricName": "tracetwin.llm.latency",
+        "aggregation": "p95",
+        "groupBy": ["step_type", "model"]
+      }
+    },
+    {
+      "panel_id": 4,
+      "title": "Tool Failure Rate",
+      "type": "value",
+      "query": {
+        "dataSource": "metrics",
+        "expression": "sum(rate(tracetwin_tool_failures_total[5m])) / sum(rate(tracetwin_tool_invocations_total[5m])) * 100"
+      }
+    },
+    {
+      "panel_id": 5,
+      "title": "Context Window Usage %",
+      "type": "graph",
+      "query": {
+        "dataSource": "traces",
+        "attribute": "tracetwin.context.window.used_pct",
+        "aggregation": "max",
+        "groupBy": ["gen_ai.request.model"]
+      }
+    },
+    {
+      "panel_id": 6,
+      "title": "v1 vs v2 Cost Comparison",
+      "type": "bar",
+      "query": {
+        "dataSource": "metrics",
+        "metricName": "tracetwin.cost.estimated_usd",
+        "aggregation": "sum",
+        "groupBy": ["run_version"]
+      }
+    }
+  ]
+}

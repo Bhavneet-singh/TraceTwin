@@ -1,0 +1,84 @@
+{
+  "title": "TraceTwin — Agent Performance Overview",
+  "description": "Real-time overview of TraceTwin research agent performance in SigNoz",
+  "tags": ["tracetwin", "ai-agent", "opentelemetry", "genai"],
+  "layout": [
+    {
+      "panel_id": 1,
+      "title": "Agent Run Rate",
+      "type": "graph",
+      "query": {
+        "dataSource": "metrics",
+        "metricName": "tracetwin.agent.runs",
+        "aggregation": "rate",
+        "groupBy": ["status", "run_version"],
+        "timeRange": "1h"
+      },
+      "position": {"x": 0, "y": 0, "w": 12, "h": 4}
+    },
+    {
+      "panel_id": 2,
+      "title": "Success Rate",
+      "type": "value",
+      "query": {
+        "dataSource": "metrics",
+        "expression": "sum(rate(tracetwin_agent_runs_total{status=\"success\"}[5m])) / sum(rate(tracetwin_agent_runs_total[5m])) * 100"
+      },
+      "position": {"x": 0, "y": 4, "w": 4, "h": 3}
+    },
+    {
+      "panel_id": 3,
+      "title": "Total Tokens (Input + Output)",
+      "type": "graph",
+      "query": {
+        "dataSource": "metrics",
+        "metrics": [
+          {"name": "tracetwin.tokens.input", "color": "#3B82F6"},
+          {"name": "tracetwin.tokens.output", "color": "#F97316"}
+        ],
+        "aggregation": "sum",
+        "groupBy": ["step_type"]
+      },
+      "position": {"x": 4, "y": 4, "w": 8, "h": 3}
+    },
+    {
+      "panel_id": 4,
+      "title": "Estimated Cost (USD)",
+      "type": "graph",
+      "query": {
+        "dataSource": "metrics",
+        "metricName": "tracetwin.cost.estimated_usd",
+        "aggregation": "sum",
+        "groupBy": ["model", "run_version"]
+      },
+      "position": {"x": 0, "y": 7, "w": 6, "h": 4}
+    },
+    {
+      "panel_id": 5,
+      "title": "Step Latency p95 (ms)",
+      "type": "graph",
+      "query": {
+        "dataSource": "metrics",
+        "metricName": "tracetwin.step.latency",
+        "aggregation": "p95",
+        "groupBy": ["step_type"]
+      },
+      "position": {"x": 6, "y": 7, "w": 6, "h": 4}
+    },
+    {
+      "panel_id": 6,
+      "title": "Recent Agent Traces",
+      "type": "traces",
+      "query": {
+        "dataSource": "traces",
+        "filters": {
+          "serviceName": ["tracetwin-research-agent"],
+          "operation": ["agent.research tracetwin-research-agent"]
+        },
+        "orderBy": "duration desc",
+        "limit": 20
+      },
+      "position": {"x": 0, "y": 11, "w": 12, "h": 5}
+    }
+  ]
+}

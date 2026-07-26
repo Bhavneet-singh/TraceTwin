@@ -1,0 +1,156 @@
+# TraceTwin Docker Compose
+# Runs SigNoz (observability backend) + TraceTwin agent
+#
+# Prerequisites: Docker 20.10+, 4GB+ RAM allocated to Docker
+#
+# Quick start:
+#   docker compose up -d
+#   Open SigNoz UI: http://localhost:8080
+#   Trigger agent:  curl -X POST http://localhost:8000/research -H "Content-Type: application/json" -d '{"query":"How to observe AI agents?"}'
+
+services:
+  # ── SigNoz Stack ──────────────────────────────────────────────────────────
+  # Uses official SigNoz images. For production, use Foundry: foundryctl cast -f casting.yaml
+
+  init-clickhouse:
+    image: clickhouse/clickhouse-server:24.1.2-alpine
+    container_name: tracetwin-init-clickhouse
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    command: >
+      bash -c "
+        echo 'Waiting for ClickHouse...' &&
+        until wget -qO- http://clickhouse:8123/ping 2>/dev/null | grep -q Ok; do sleep 1; done &&
+        echo 'Creating SigNoz databases...' &&
+        wget -qO- 'http://clickhouse:8123/' --post-data 'CREATE DATABASE IF NOT EXISTS signoz_traces' &&
+        wget -qO- 'http://clickhouse:8123/' --post-data 'CREATE DATABASE IF NOT EXISTS signoz_metrics' &&
+        wget -qO- 'http://clickhouse:8123/' --post-data 'CREATE DATABASE IF NOT EXISTS signoz_logs' &&
+        echo 'ClickHouse init complete'
+      "
+    restart: "no"
+
+  zookeeper:
+    image: signoz/zookeeper:3.7.1
+    container_name: tracetwin-zookeeper
+    restart: unless-stopped
+    environment:
+      - ALLOW_ANONYMOUS_LOGIN=yes
+    volumes:
+      - signoz-zookeeper:/bitnami/zookeeper
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.1.2-alpine
+    container_name: tracetwin-clickhouse
+    restart: unless-stopped
+    depends_on:
+      - zookeeper
+    volumes:
+      - signoz-clickhouse:/var/lib/clickhouse
+      - ./signoz/clickhouse-override.xml:/etc/clickhouse-server/config.d/listen-host.xml:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8123/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  signoz:
+    image: signoz/signoz:v0.76.2
+    container_name: tracetwin-signoz
+    restart: unless-stopped
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    ports:
+      - "8080:8080"   # SigNoz UI
+    environment:
+      - SIGNOZ_ALERTMANAGER_PROVIDER=signoz
+      - SIGNOZ_TELEMETRYSTORE_CLICKHOUSE_DSN=tcp://clickhouse:9000
+      - SIGNOZ_SQLSTORE_SQLITE_PATH=/var/lib/signoz/signoz.db
+      - STORAGE=clickhouse
+      - GODEBUG=netdns=go
+      - TELEMETRY_ENABLED=true
+      - DEPLOYMENT_TYPE=docker-standalone-amd
+    volumes:
+      - signoz-sqlite:/var/lib/signoz
+
+  otel-collector:
+    image: signoz/signoz-otel-collector:v0.111.42
+    container_name: tracetwin-otel-collector
+    restart: unless-stopped
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      signoz:
+        condition: service_started
+      init-clickhouse:
+        condition: service_completed_successfully
+    ports:
+      - "4317:4317"   # OTLP gRPC — TraceTwin sends telemetry here
+      - "4318:4318"   # OTLP HTTP
+    environment:
+      - SIGNOZ_COMPONENT=otel-collector
+      - OTEL_RESOURCE_ATTRIBUTES=host.name=signoz-host,os.type=linux
+    volumes:
+      - ./signoz/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    command:
+      - "--config=/etc/otel-collector-config.yaml"
+
+  # ── TraceTwin Agent ───────────────────────────────────────────────────────
+
+  tracetwin-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tracetwin-agent
+    restart: unless-stopped
+    depends_on:
+      - otel-collector
+    ports:
+      - "8000:8000"   # FastAPI
+    environment:
+      - OTEL_SERVICE_NAME=tracetwin-research-agent
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_RESOURCE_ATTRIBUTES=service.namespace=tracetwin,deployment.environment=demo
+      - TRACETWIN_MOCK_LLM=true
+      - TRACETWIN_RUN_VERSION=v1
+      - SIGNOZ_UI_URL=http://localhost:8080
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ── Optional Streamlit UI ─────────────────────────────────────────────────
+
+  tracetwin-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tracetwin-ui
+    restart: unless-stopped
+    depends_on:
+      - tracetwin-agent
+    ports:
+      - "8501:8501"
+    environment:
+      - TRACETWIN_API_URL=http://tracetwin-agent:8000
+      - SIGNOZ_UI_URL=http://localhost:8080
+    command: ["streamlit", "run", "streamlit/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    profiles:
+      - ui
+
+volumes:
+  signoz-clickhouse:
+  signoz-zookeeper:
+  signoz-sqlite:
+
+networks:
+  default:
+    name: tracetwin-network
